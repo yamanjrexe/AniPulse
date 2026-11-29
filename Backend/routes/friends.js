@@ -2,6 +2,7 @@ const express = require('express');
 const { db, COLLECTIONS, admin } = require('../services/firebase');
 const { verifyToken } = require('../middleware/auth');
 const { createNotification } = require('./user');
+const { getLevelFromXP, getTitleForLevel } = require('../utils/levelSystem');
 
 const router = express.Router();
 
@@ -127,13 +128,18 @@ router.get('/list', verifyToken, async (req, res) => {
       .map((s) => {
         const u = s.data();
         const displayName = u.name || u.username || 'User';
+
+        const totalXP = u.totalXP || 0;
+        const level = getLevelFromXP(totalXP);
+        const title = getTitleForLevel(level);
+
         return {
           uid: s.id,
           name: displayName,
           username: displayName,
-          title: u.title || 'Rookie',
-          level: u.level || 1,
-          totalXP: u.totalXP || 0,
+          title,
+          level,
+          totalXP,
           totalAnime: u.totalAnime || 0,
           totalHours: u.totalHours || 0,
           avatar:
@@ -178,6 +184,10 @@ router.get('/requests', verifyToken, async (req, res) => {
       const userData = userMap[request.from];
       if (userData) {
         const displayName = userData.name || userData.username || 'User';
+        const totalXP = userData.totalXP || 0;
+        const level = getLevelFromXP(totalXP);
+        const title = getTitleForLevel(level);
+
         requests.push({
           id: doc.id,
           from: request.from,
@@ -186,7 +196,8 @@ router.get('/requests', verifyToken, async (req, res) => {
           fromAvatar:
             userData.avatar ||
             `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=6366F1&color=fff`,
-          fromLevel: userData.level || 1,
+          fromLevel: level,
+          fromTitle: title,
           createdAt: request.createdAt,
         });
       }
