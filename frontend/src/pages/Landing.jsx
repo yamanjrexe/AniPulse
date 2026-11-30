@@ -222,7 +222,7 @@ export default function Landing() {
         <div className="container hero-content">
           <div className="hero-text">
             <div className="hero-tag">
-              <i className="fas fa-rocket" /> Version 3.2.6 is live
+              <i className="fas fa-rocket" /> Version 3.3.0 is live
             </div>
 
             <h1 className="hero-title">
