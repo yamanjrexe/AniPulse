@@ -529,9 +529,6 @@ body.modal-open .modal-content {
     gap: var(--sp-3);
     margin-bottom: var(--sp-5);
     padding: var(--sp-3);
-    background: var(--bg-card);
-    border-radius: var(--r-md);
-    border: 1px solid var(--border-subtle);
 }
 
 .profile-stat-item {
