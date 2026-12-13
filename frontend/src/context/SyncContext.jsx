@@ -28,18 +28,13 @@ export function SyncProvider({ children }) {
   const updateStreakData = useCallback((next) => {
     setStreakData(next);
     streakDataRef.current = next;
-
     window.dispatchEvent(new CustomEvent("syncSchedule"));
   }, []);
 
   const applyServerStreak = useCallback((result) => {
     const raw = result?.streakData ?? result?.data?.streakData ?? null;
-
     const next = raw
-      ? {
-          streak: raw.streak || 0,
-          lastActive: raw.lastActive || null,
-        }
+      ? { streak: raw.streak || 0, lastActive: raw.lastActive || null }
       : { streak: 0, lastActive: null };
 
     setStreakData(next);
@@ -71,8 +66,6 @@ export function SyncProvider({ children }) {
     if (window.__syncBootstrapped) return;
     window.__syncBootstrapped = true;
 
-    // Load cloud first (timestamp-aware merge, local wins on conflicts),
-    // then push merged local to cloud so all devices stay in sync.
     (async () => {
       setStatus("loading");
       const startedAt = performance.now();
@@ -89,9 +82,6 @@ export function SyncProvider({ children }) {
         try {
           await refreshUser?.();
         } catch (_) {}
-
-        // Push merged local data up to cloud so other devices receive it
-        await syncToCloud();
 
         if (!window.__cloudToastShown) {
           window.__cloudToastShown = true;

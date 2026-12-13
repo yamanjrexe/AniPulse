@@ -122,7 +122,7 @@ export const syncService = {
                 if (res && res.data && res.data.adminOverrides != null) {
                     const overrides = res.data.adminOverrides;
                     const hasActiveOverride =
-                      overrides && overrides.isOverride === true && typeof overrides.totalXP === 'number';
+                        overrides && overrides.isOverride === true && typeof overrides.totalXP === 'number';
                     if (hasActiveOverride) {
                         localStorage.setItem('adminOverrides', JSON.stringify(overrides));
                     } else {
@@ -158,12 +158,6 @@ export const syncService = {
 
             const { data } = res;
 
-            const localLastModified = localStorage.getItem('localLastModified');
-            const cloudLastModified = data.lastModified;
-            const cloudIsNewer =
-              cloudLastModified &&
-              (!localLastModified || new Date(cloudLastModified) > new Date(localLastModified));
-
             const safeParse = (key, fallback) => {
                 try {
                     const v = localStorage.getItem(key);
@@ -173,90 +167,29 @@ export const syncService = {
                 }
             };
 
-            const mergeAnimeData = (cloudList) => {
-                const localList = safeParse('animeData', []) || [];
-                const cloudMap = new Map();
-                (cloudList || []).forEach((a) => {
-                    if (a && a.id != null) cloudMap.set(String(a.id), a);
-                });
-                const merged = localList.map((l) => {
-                    if (l && l.id != null && cloudMap.has(String(l.id))) {
-                        return cloudMap.get(String(l.id));
-                    }
-                    return l;
-                });
-                cloudList.forEach((a) => {
-                    if (a && a.id != null && !localList.some((l) => l != null && String(l.id) === String(a.id))) {
-                        merged.push(a);
-                    }
-                });
-                const cleanList = animeService.reindexIds(merged);
+            if (data.animeData != null) {
+                const cleanList = animeService.reindexIds(data.animeData);
                 localStorage.setItem('animeData', JSON.stringify(cleanList));
-            };
-
-            const mergeActivityLog = (cloudLog) => {
-                const localLog = safeParse('activityLog', []) || [];
-                const cloudEntries = Array.isArray(cloudLog) ? cloudLog : [];
-                const idSet = new Set(localLog.map((i) => i && i.id ? String(i.id) : null).filter(Boolean));
-                const merged = [...localLog];
-                cloudEntries.forEach((entry) => {
-                    if (entry && entry.id && !idSet.has(String(entry.id))) {
-                        merged.push(entry);
-                        idSet.add(String(entry.id));
-                    }
-                });
-                localStorage.setItem('activityLog', JSON.stringify(merged.slice(0, 500)));
-            };
-
-            const unionArray = (key, cloudArr) => {
-                const localArr = safeParse(key, []) || [];
-                const cloudEntries = Array.isArray(cloudArr) ? cloudArr : [];
-                const existing = new Set(localArr.map(String));
-                const merged = [...localArr];
-                cloudEntries.forEach((item) => {
-                    const s = String(item);
-                    if (!existing.has(s)) {
-                        merged.push(item);
-                        existing.add(s);
-                    }
-                });
-                localStorage.setItem(key, JSON.stringify(merged));
-            };
-
-            if (cloudIsNewer && data.animeData != null) {
-                mergeAnimeData(data.animeData);
             }
-            if (cloudIsNewer && data.activityLog != null) {
-                mergeActivityLog(data.activityLog);
+
+            if (data.activityLog != null) {
+                localStorage.setItem('activityLog', JSON.stringify(data.activityLog.slice(0, 500)));
             }
+
             if (data.unlockedAchievements != null) {
-                unionArray('unlockedAchievements', data.unlockedAchievements);
+                localStorage.setItem('unlockedAchievements', JSON.stringify(data.unlockedAchievements));
             }
             if (data.userXpHistory != null) {
-                unionArray('userXpHistory', data.userXpHistory);
+                localStorage.setItem('userXpHistory', JSON.stringify(data.userXpHistory));
             }
             if (data.animeContributions != null) {
-                const localContrib = safeParse('animeContributions', {}) || {};
-                const mergedContrib = { ...localContrib, ...data.animeContributions };
-                localStorage.setItem('animeContributions', JSON.stringify(mergedContrib));
+                localStorage.setItem('animeContributions', JSON.stringify(data.animeContributions));
             }
             if (data.appSettings != null) {
-                const localSettings = safeParse('appSettings', {}) || {};
-                const mergedSettings = { ...localSettings, ...data.appSettings };
-                localStorage.setItem('appSettings', JSON.stringify(mergedSettings));
+                localStorage.setItem('appSettings', JSON.stringify(data.appSettings));
             }
             if (data.xpPendingQueue != null) {
-                const localQueue = safeParse('xpPendingQueue', []) || [];
-                const cloudQueue = Array.isArray(data.xpPendingQueue) ? data.xpPendingQueue : [];
-                const idSet = new Set(localQueue.map((i) => i && i.animeId ? String(i.animeId) : null).filter(Boolean));
-                const merged = [...localQueue];
-                cloudQueue.forEach((item) => {
-                    if (item && item.animeId && !idSet.has(String(item.animeId))) {
-                        merged.push(item);
-                        idSet.add(String(item.animeId));
-                    }
-                });
-                localStorage.setItem('xpPendingQueue', JSON.stringify(merged));
+                localStorage.setItem('xpPendingQueue', JSON.stringify(data.xpPendingQueue));
             }
 
             if (data.userProfile != null || data.levelData != null) {
@@ -273,11 +206,7 @@ export const syncService = {
 
                 if (typeof levelData.totalXP === 'number') {
                     mergedProfile.totalExp = levelData.totalXP;
-                } else if (typeof mergedProfile.totalExp !== 'number') {
-                    const mirror = parseInt(localStorage.getItem('userXP') || '0', 10);
-                    mergedProfile.totalExp = Number.isFinite(mirror) ? mirror : 0;
                 }
-
                 if (typeof levelData.level === 'number') {
                     mergedProfile.level = levelData.level;
                 }
