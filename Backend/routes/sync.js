@@ -295,29 +295,30 @@ router.post('/sync-all', verifyToken, async (req, res) => {
     const existingData = existingUser.exists ? existingUser.data() : {};
     const overrides = existingData.adminOverrides || {};
 
+    const overrideActive =
+      overrides && overrides.isOverride === true && typeof overrides.totalXP === 'number';
+    const overrideBaseXP = typeof overrides.baseXP === 'number' ? overrides.baseXP : recalculatedXP;
+
     let finalXP = recalculatedXP;
     let finalLevel = recalculatedLevel;
     let finalTitle = recalculatedTitle;
-    let shouldClearOverrides = false;
 
-    if (typeof overrides.totalXP === 'number') {
-      const drift = Math.abs(overrides.totalXP - recalculatedXP);
-      const pctDrift = recalculatedXP > 0 ? drift / recalculatedXP : 1;
-
-      if (pctDrift < 0.15) {
-        finalXP = overrides.totalXP;
-        finalLevel = typeof overrides.level === 'number' ? overrides.level : recalculatedLevel;
-        finalTitle = overrides.title || recalculatedTitle;
-      } else {
-        shouldClearOverrides = true;
-        console.log(
-          `[Sync] Clearing stale adminOverrides for ${userId.slice(0, 8)}: override=${overrides.totalXP}, recalculated=${recalculatedXP}`
-        );
-      }
+    if (overrideActive) {
+      const manualAdjustment = overrides.totalXP - overrideBaseXP;
+      finalXP = Math.max(0, recalculatedXP + manualAdjustment);
+      finalLevel = getLevelFromXP(finalXP);
+      finalTitle = getTitleForLevel(finalLevel);
+      console.log(
+        `[Sync] Applying admin override for ${userId.slice(0, 8)}: baseXP=${overrideBaseXP}, adjustment=${manualAdjustment}, finalXP=${finalXP}`
+      );
+    } else {
+      console.log(
+        `[Sync] No active admin override for ${userId.slice(0, 8)}; using recalculated XP=${recalculatedXP}`
+      );
     }
 
     console.log(
-      `[Sync] user=${userId.slice(0, 8)} recalculatedXP=${recalculatedXP}, finalXP=${finalXP}, clearedOverrides=${shouldClearOverrides}`
+      `[Sync] user=${userId.slice(0, 8)} recalculatedXP=${recalculatedXP}, finalXP=${finalXP}`
     );
 
     const userUpdate = {
@@ -330,10 +331,6 @@ router.post('/sync-all', verifyToken, async (req, res) => {
       name: cleanProfile?.name || cleanProfile?.username || 'User',
       lastUpdated: new Date().toISOString()
     };
-
-    if (shouldClearOverrides) {
-      userUpdate.adminOverrides = admin.firestore.FieldValue.delete();
-    }
 
     if (cleanProfile?.profileVisibility) userUpdate.profileVisibility = cleanProfile.profileVisibility;
     if (cleanProfile?.publicUsername) userUpdate.publicUsername = cleanProfile.publicUsername;
@@ -361,7 +358,7 @@ router.post('/sync-all', verifyToken, async (req, res) => {
     promises.push(userRef.set(userUpdate, { merge: true }));
 
     await Promise.all(promises);
-    res.json({ success: true, message: 'All data synced to cloud successfully', timestamp: new Date().toISOString() });
+    res.json({ success: true, message: 'All data synced to cloud successfully', timestamp: new Date().toISOString(), adminOverrides: overrides });
   } catch (error) {
     console.error('❌ Sync error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -416,6 +413,7 @@ router.get('/load-all', verifyToken, async (req, res) => {
       if (userData.profileVisibility) data.profileVisibility = userData.profileVisibility;
       if (userData.publicUsername) data.publicUsername = userData.publicUsername;
       if (userData.usernameLower) data.usernameLower = userData.usernameLower;
+      if (userData.adminOverrides) data.adminOverrides = userData.adminOverrides;
 
       data.streakData = {
         streak: userData.streak || 0,

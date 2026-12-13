@@ -31,6 +31,7 @@ export function AnimeProvider({ children }) {
   // Persist to localStorage
   useEffect(() => {
     localStorage.setItem("animeData", JSON.stringify(animeData, null, 2));
+    localStorage.setItem("localLastModified", new Date().toISOString());
   }, [animeData]);
 
   useEffect(() => {

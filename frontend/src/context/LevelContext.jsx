@@ -17,19 +17,37 @@ export function LevelProvider({ children }) {
   const [profile, setProfile] = useState(() => LS.getUserProfile());
   const [queue, setQueue] = useState(() => LS.getPendingXPQueue());
   const [todayXP, setTodayXP] = useState(() => LS.getTodayXP());
+  const [adminOverride, setAdminOverride] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('adminOverrides') || 'null');
+    } catch {
+      return null;
+    }
+  });
 
   const prevAnimeRef = useRef(null);
   const initialCheckRef = useRef(false);
 
+  const refreshOverride = useCallback(() => {
+    try {
+      const o = JSON.parse(localStorage.getItem('adminOverrides') || 'null');
+      setAdminOverride(o);
+    } catch {
+      setAdminOverride(null);
+    }
+  }, []);
+
   const refreshProfile = useCallback(() => {
     const p = LS.getUserProfile();
     setProfile({ ...p });
-  }, []);
+    refreshOverride();
+  }, [refreshOverride]);
 
   const refreshQueue = useCallback(() => {
     setQueue(LS.getPendingXPQueue());
     setTodayXP(LS.getTodayXP());
-  }, []);
+    refreshOverride();
+  }, [refreshOverride]);
 
   const runRecalc = useCallback(
     (source) => {
@@ -47,7 +65,27 @@ export function LevelProvider({ children }) {
         }
         const storedProfile = LS.getUserProfile();
         const computed = LS.calculateTotalXPFromAnimeList(list);
-        if (computed > 0 && computed !== storedProfile.totalExp) {
+
+        const override = (() => {
+          try {
+            return JSON.parse(localStorage.getItem('adminOverrides') || 'null');
+          } catch {
+            return null;
+          }
+        })();
+
+        const overrideActive =
+          override && override.isOverride === true && typeof override.totalXP === 'number';
+
+        if (overrideActive) {
+          const baseXP = typeof override.baseXP === 'number' ? override.baseXP : computed;
+          const adjustment = override.totalXP - baseXP;
+          storedProfile.totalExp = Math.max(0, computed + adjustment);
+          LS.saveUserProfile(storedProfile);
+          console.log(
+            `[LevelContext] Recalc (${source}): override active, baseXP=${baseXP}, adjustment=${adjustment}, totalExp=${storedProfile.totalExp}`,
+          );
+        } else if (computed > 0 && computed !== storedProfile.totalExp) {
           storedProfile.totalExp = computed;
           LS.saveUserProfile(storedProfile);
           console.log(
@@ -200,6 +238,7 @@ export function LevelProvider({ children }) {
     level: profile.level,
     title: profile.title,
     totalExp: profile.totalExp,
+    adminOverride,
     queue,
     queueCount: queue.length,
     queueXP: queue.reduce((s, i) => s + (i.xp || 0), 0),

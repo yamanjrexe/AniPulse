@@ -3,6 +3,7 @@ const { auth, db, COLLECTIONS } = require('../services/firebase');
 const { verifyToken } = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/admin');
 const { createNotification } = require('./user');
+const { calculateTotalXPFromAnimeList } = require('../utils/levelSystem');
 const router = express.Router();
 
 router.use(verifyToken, requireAdmin);
@@ -125,7 +126,14 @@ router.put('/users/:userId', async (req, res) => {
             logDetails.title = update.title;
         }
         if (adminOverrides && typeof adminOverrides === 'object') {
-            update.adminOverrides = adminOverrides;
+            const animeDoc = await db.collection(COLLECTIONS.ANIME_LISTS).doc(userId).get();
+            const animeList = animeDoc.exists ? animeDoc.data().animeList || [] : [];
+            const baseXP = calculateTotalXPFromAnimeList(animeList);
+            update.adminOverrides = {
+                ...adminOverrides,
+                isOverride: true,
+                baseXP
+            };
         }
 
         if (role) {

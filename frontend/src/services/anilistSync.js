@@ -27,6 +27,34 @@ function invalidateStatus() {
 
 const PENDING_KEY = "anilistPendingSync";
 const MAX_PENDING = 200;
+const ANILIST_FAILED_KEY = "anilistFailedSyncs";
+const MAX_ANILIST_ATTEMPTS = 5;
+const ANILIST_BACKOFF_MS = [30 * 1000, 2 * 60 * 1000, 10 * 60 * 1000, 60 * 60 * 1000];
+
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function readFailedSyncs() {
+    try {
+        const raw = localStorage.getItem(ANILIST_FAILED_KEY);
+        return raw ? JSON.parse(raw) : [];
+    } catch {
+        return [];
+    }
+}
+
+function writeFailedSyncs(arr) {
+    try {
+        localStorage.setItem(ANILIST_FAILED_KEY, JSON.stringify(arr));
+    } catch (_) { }
+}
+
+function addToFailedSyncLog(job) {
+    const arr = readFailedSyncs();
+    arr.push(job);
+    writeFailedSyncs(arr.slice(-50));
+}
 
 function readPending() {
     try {
@@ -54,6 +82,23 @@ function enqueuePending(job) {
     writePending(filtered.slice(-MAX_PENDING));
 }
 
+async function postWithRetry(job) {
+    for (let attempt = 1; attempt <= MAX_ANILIST_ATTEMPTS; attempt++) {
+        try {
+            await api.post("/anilist/sync", {
+                anime: job.anime,
+                action: job.action,
+            });
+            return true;
+        } catch {
+            if (attempt < MAX_ANILIST_ATTEMPTS) {
+                await sleep(ANILIST_BACKOFF_MS[attempt - 1]);
+            }
+        }
+    }
+    return false;
+}
+
 async function flushPending() {
     const arr = readPending();
     if (!arr.length) return;
@@ -67,10 +112,10 @@ async function flushPending() {
                 remaining.push(job);
                 continue;
             }
-            await api.post("/anilist/sync", {
-                anime: job.anime,
-                action: job.action,
-            });
+            const ok = await postWithRetry(job);
+            if (!ok) {
+                addToFailedSyncLog(job);
+            }
         } catch (_) {
             remaining.push(job);
         }
@@ -186,6 +231,14 @@ async function getFailedMatches() {
     }
 }
 
+function getLocalFailedSyncs() {
+    return readFailedSyncs();
+}
+
+function clearLocalFailedSyncs() {
+    writeFailedSyncs([]);
+}
+
 async function clearFailedMatches() {
     try {
         await api.post("/anilist/failed/clear", {});
@@ -208,4 +261,6 @@ export const anilistSync = {
     flushPending,
     getFailedMatches,
     clearFailedMatches,
+    getLocalFailedSyncs,
+    clearLocalFailedSyncs,
 };

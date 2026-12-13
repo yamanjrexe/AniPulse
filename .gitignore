@@ -1,5 +1,6 @@
 # VS Code
 .vscode/
+.kilo/
 
 # PowerShell
 *.ps1

@@ -15,16 +15,15 @@ const fmtDate = (s) => {
 export default function AnimeTable({ items, onEdit }) {
   if (!items.length) {
     return (
-      <div className="table-container">
-        <table className="anime-table">
-          <tbody>
-            <tr>
-              <td colSpan={6} className="no-anime">
-                No anime found matching your filters.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div className="empty-list-card">
+        <div className="empty-icon">
+          <i className="fas fa-search" />
+        </div>
+        <h3 className="empty-title">No anime found</h3>
+        <p className="empty-desc">
+          We couldn't find any anime matching your current filters or search
+          query.
+        </p>
       </div>
     );
   }
@@ -34,6 +33,7 @@ export default function AnimeTable({ items, onEdit }) {
       <table className="anime-table">
         <thead>
           <tr>
+            <th className="sn-column">S.N</th>
             <th>Title</th>
             <th>Type</th>
             <th>Progress</th>
@@ -43,7 +43,7 @@ export default function AnimeTable({ items, onEdit }) {
           </tr>
         </thead>
         <tbody>
-          {items.map((a) => {
+          {items.map((a, index) => {
             const pct = a.episodes
               ? Math.round(((a.progress || 0) / a.episodes) * 100)
               : 0;
@@ -58,12 +58,14 @@ export default function AnimeTable({ items, onEdit }) {
               a.userStatus === "Completed"
                 ? fmtDate(a.actualFinishDate || a.finishDate)
                 : "-";
+
             return (
               <tr
                 key={a.id}
                 onClick={() => onEdit?.(a)}
                 style={{ cursor: "pointer" }}
               >
+                <td className="sn-cell">{index + 1}</td>
                 <td>
                   <div className="anime-title-cell">
                     <PosterImage

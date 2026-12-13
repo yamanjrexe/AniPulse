@@ -71,10 +71,11 @@ export function SyncProvider({ children }) {
     if (window.__syncBootstrapped) return;
     window.__syncBootstrapped = true;
 
+    // Load cloud first (timestamp-aware merge, local wins on conflicts),
+    // then push merged local to cloud so all devices stay in sync.
     (async () => {
       setStatus("loading");
       const startedAt = performance.now();
-
       try {
         const result = await syncService.loadFromCloud();
         applyServerStreak(result);
@@ -89,6 +90,9 @@ export function SyncProvider({ children }) {
           await refreshUser?.();
         } catch (_) {}
 
+        // Push merged local data up to cloud so other devices receive it
+        await syncToCloud();
+
         if (!window.__cloudToastShown) {
           window.__cloudToastShown = true;
           const count = result?.animeCount ?? 0;
@@ -101,13 +105,13 @@ export function SyncProvider({ children }) {
 
           showToast(message, "success", 5000);
           console.log(
-            `[Cloud] Loaded in ${Math.round(performance.now() - startedAt)}ms`,
+            `[Cloud] Synced in ${Math.round(performance.now() - startedAt)}ms`,
           );
         }
       } catch (err) {
         setStatus("error");
         setHasLoadedFromServer(true);
-        console.warn("[Cloud] Load failed:", err.message);
+        console.warn("[Cloud] Boot sync failed:", err.message);
 
         if (!window.__cloudToastShown) {
           window.__cloudToastShown = true;
@@ -115,7 +119,6 @@ export function SyncProvider({ children }) {
         }
       }
     })();
-    // eslint-disable-next-line
   }, []);
 
   useEffect(() => {
@@ -132,7 +135,10 @@ export function SyncProvider({ children }) {
 
   useEffect(() => {
     const onOnline = () => {
-      if (localStorage.getItem("authToken")) syncToCloud();
+      if (localStorage.getItem("authToken")) {
+        syncService.flushFailedSyncs().catch(() => {});
+        syncToCloud();
+      }
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);

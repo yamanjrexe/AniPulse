@@ -190,37 +190,20 @@ export default function AnimeList() {
       </div>
 
       {animeData.length === 0 ? (
-        <div
-          style={{
-            textAlign: "center",
-            padding: "60px 20px",
-            background: "var(--bg-card)",
-            borderRadius: "12px",
-            border: "1px dashed var(--border-default)",
-            marginTop: "20px",
-          }}
-        >
-          <i
-            className="fas fa-folder-open"
-            style={{
-              fontSize: "3rem",
-              opacity: 0.5,
-              marginBottom: "16px",
-              display: "block",
-              color: "var(--brand-yellow)",
-            }}
-          />
-          <h3 style={{ fontSize: "1.2rem", marginBottom: "8px" }}>
-            Your Anime List is empty
-          </h3>
-          <p style={{ opacity: 0.7, marginBottom: "20px" }}>
-            You haven't added any anime yet.
+        <div className="empty-list-card">
+          <div className="empty-icon">
+            <i className="fas fa-folder-open" />
+          </div>
+          <h3 className="empty-title">Your Anime List is empty</h3>
+          <p className="empty-desc">
+            You haven't added any anime yet. Start building your library today!
           </p>
           <button
             className="btn btn-primary"
             onClick={() =>
               window.dispatchEvent(new CustomEvent("openAddAnimeModal"))
             }
+            style={{ marginTop: "16px" }}
           >
             <i className="fas fa-plus" /> Add Your First Anime
           </button>
