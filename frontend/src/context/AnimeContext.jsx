@@ -6,6 +6,7 @@ import React, {
   useCallback,
   useRef,
 } from "react";
+import { getMonthKey } from "../utils/watchStreak";
 
 const AnimeContext = createContext(null);
 
@@ -28,7 +29,6 @@ export function AnimeProvider({ children }) {
 
   const broadcastRef = useRef(null);
 
-  // Persist to localStorage
   useEffect(() => {
     localStorage.setItem("animeData", JSON.stringify(animeData, null, 2));
     localStorage.setItem("localLastModified", new Date().toISOString());
@@ -36,10 +36,8 @@ export function AnimeProvider({ children }) {
 
   useEffect(() => {
     localStorage.setItem("activityLog", JSON.stringify(activityLog));
-    // Removed the uiRefresh dispatch here to prevent infinite loops
   }, [activityLog]);
 
-  // Cross-tab sync
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key === "animeData" && e.newValue) {
@@ -57,7 +55,6 @@ export function AnimeProvider({ children }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Global UI refresh — re-read from localStorage
   useEffect(() => {
     const handler = () => {
       try {
@@ -91,11 +88,13 @@ export function AnimeProvider({ children }) {
 
   const logActivity = useCallback((action, animeTitle) => {
     setActivityLog((prev) => {
+      const now = new Date();
       const entry = {
-        id: Date.now(),
+        id: now.getTime(),
         action,
         animeTitle,
-        timestamp: new Date().toISOString(),
+        timestamp: now.toISOString(),
+        monthKey: getMonthKey(now), 
       };
       return [entry, ...prev].slice(0, 500);
     });

@@ -14,6 +14,8 @@ export default function AnimeCard({ anime, onClick }) {
       ? Math.min(100, Math.round((progress / totalEpisodes) * 100))
       : 0;
 
+  const isWatching = anime.userStatus === "Watching" && progress > 0;
+
   return (
     <div
       className="anime-card fade-in"
@@ -22,8 +24,22 @@ export default function AnimeCard({ anime, onClick }) {
     >
       <div className="anime-img-wrapper">
         <PosterImage anime={anime} alt={anime.title} className="anime-cover" />
-       
+
+        {isWatching && (
+          <>
+            <span className="watching-ep-badge">EP {progress}</span>
+            <span className="watching-count-badge">{percent}%</span>
+
+            <div className="watching-edge-progress">
+              <div
+                className="watching-edge-progress-fill"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </>
+        )}
       </div>
+
       <div className="anime-info" style={{ minWidth: 0 }}>
         <div
           className="anime-title"
@@ -42,26 +58,11 @@ export default function AnimeCard({ anime, onClick }) {
         >
           {anime.title}
         </div>
+
         <div className="anime-meta">
           <span>{anime.type || "TV"}</span>
           {episodesText && <span>{episodesText}</span>}
         </div>
-        {anime.userStatus === "Watching" && progress > 0 && (
-          <>
-            <div className="progress-bar-container">
-              <div
-                className="progress-bar blue"
-                style={{ width: `${percent}%` }}
-              />
-            </div>
-            <div className="progress-text">
-              <span>
-                {progress}/{anime.episodes || "?"}
-              </span>
-              <span className="percentage-text">{percent}%</span>
-            </div>
-          </>
-        )}
       </div>
     </div>
   );
