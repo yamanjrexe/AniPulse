@@ -12,6 +12,9 @@ import { RefreshProvider } from "./context/RefreshContext.jsx";
 import usePageTracking from "./hooks/usePageTracking.js";
 import { initFirebase } from "./firebaseClient.js";
 import { applyUpdate } from "./services/pwaService.js";
+import Maintenance from "./pages/Maintenance.jsx";
+
+const MAINTENANCE_MODE = true;
 
 const MIN_LOADER_TIME = 3000;
 const MAX_LOADER_TIME = 7000;
@@ -263,6 +266,10 @@ function AppContent() {
 }
 
 export default function App() {
+  if (MAINTENANCE_MODE) {
+    return <Maintenance />;
+  }
+
   if (isBot) {
     return <AppContent />;
   }
