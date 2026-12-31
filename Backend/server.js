@@ -35,7 +35,7 @@ const allowedOrigins = [
     'http://127.0.0.1:3001',
     'http://127.0.0.1:5500',
     'https://ani-pulse.netlify.app',
-    'https://anipulse-63jv.onrender.com'
+    'https://anipulse-uhti.onrender.com'
 ];
 
 if (process.env.FRONTEND_URL) {

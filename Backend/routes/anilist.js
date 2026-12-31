@@ -17,7 +17,7 @@ const CLIENT_SECRET = IS_PROD
 
 const REDIRECT_URI = IS_PROD
     ? process.env.ANILIST_REDIRECT_URI_PROD ||
-    'https://anipulse-63jv.onrender.com/api/anilist/callback'
+    'https://anipulse-uhti.onrender.com/api/anilist/callback'
     : process.env.ANILIST_REDIRECT_URI_DEV ||
     'http://localhost:5000/api/anilist/callback';
 

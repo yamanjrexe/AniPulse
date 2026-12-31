@@ -14,7 +14,7 @@ import { initFirebase } from "./firebaseClient.js";
 import { applyUpdate } from "./services/pwaService.js";
 import Maintenance from "./pages/Maintenance.jsx";
 
-const MAINTENANCE_MODE = true;
+const MAINTENANCE_MODE = false;
 
 const MIN_LOADER_TIME = 3000;
 const MAX_LOADER_TIME = 7000;

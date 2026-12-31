@@ -20,7 +20,7 @@ export default async (request: Request, context: Context) => {
 
     try {
       const res = await fetch(
-        `https://anipulse-63jv.onrender.com/api/user/profile/${username}`,
+        `https://anipulse-uhti.onrender.com/api/user/profile/${username}`,
       );
 
       if (res.ok) {
