@@ -77,10 +77,10 @@ export const navigationItems = [
   },
   {
     id: "settings",
-    label: "Profile",
+    label: "Settings",
     path: "/settings",
-    icon: "fa-user",
-    title: "Profile - AniPulse",
+    icon: "fa-gear",
+    title: "Settings - AniPulse",
     component: Settings,
     protected: true,
   },
