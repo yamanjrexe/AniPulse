@@ -14,8 +14,8 @@ const uploadRoutes = require('./routes/upload');
 const chatRoutes = require('./routes/chat');
 const anilistRoutes = require('./routes/anilist');
 const animeRoutes = require('./routes/anime');
-const tmdbRoutes = require("./routes/tmdb");
-const discussionsRoutes = require("./routes/discussions");
+const tmdbRoutes = require('./routes/tmdb');
+const discussionsRoutes = require('./routes/discussions');
 const adminRoutes = require('./routes/admin');
 const profileRoutes = require('./routes/profile');
 const seoRoutes = require('./routes/seo');
@@ -63,17 +63,20 @@ app.use(
         maxAge: 86400
     })
 );
-app.options('*', cors());
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 200,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) =>
-        req.path === '/api/firebase-config' ||
-        req.path === '/api/sync/status' ||
-        req.path === '/api/health'
+    skip: (req) => {
+        const path = (req.originalUrl || req.url || '').split('?')[0];
+        return (
+            path === '/api/health' ||
+            path === '/api/firebase-config' ||
+            path === '/api/sync/status'
+        );
+    }
 });
 app.use('/api/', limiter);
 
@@ -84,9 +87,13 @@ app.use('/api/auth/register', authLimiter);
 app.get('/api/firebase-config', (req, res) => {
     res.json({
         apiKey: process.env.FIREBASE_API_KEY,
-        authDomain: process.env.FIREBASE_AUTH_DOMAIN || `${process.env.FIREBASE_PROJECT_ID}.firebaseapp.com`,
+        authDomain:
+            process.env.FIREBASE_AUTH_DOMAIN ||
+            `${process.env.FIREBASE_PROJECT_ID}.firebaseapp.com`,
         projectId: process.env.FIREBASE_PROJECT_ID,
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || `${process.env.FIREBASE_PROJECT_ID}.appspot.com`,
+        storageBucket:
+            process.env.FIREBASE_STORAGE_BUCKET ||
+            `${process.env.FIREBASE_PROJECT_ID}.appspot.com`,
         messagingSenderId: process.env.FIREBASE_SENDER_ID,
         appId: process.env.FIREBASE_APP_ID
     });
@@ -131,7 +138,17 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-    console.log(`\n🚀 Server running on http://localhost:${PORT}`);
+
+const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n🚀 Server running on http://0.0.0.0:${PORT}`);
     console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
 });
+
+const shutdown = (signal) => {
+    console.log(`${signal} received, shutting down`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10000).unref();
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

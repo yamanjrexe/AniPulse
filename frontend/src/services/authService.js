@@ -1,15 +1,43 @@
 import { api } from "./api.js";
 import { firebase } from "../firebaseClient.js";
 
+function startTokenRefreshTimer() {
+    if (window.__tokenRefreshTimer) {
+        clearInterval(window.__tokenRefreshTimer);
+        window.__tokenRefreshTimer = null;
+    }
+    const auth = firebase?.auth?.();
+    if (!auth) return;
+
+    window.__tokenRefreshTimer = setInterval(async () => {
+        try {
+            const user = auth.currentUser;
+            if (!user) return;
+            const fresh = await user.getIdToken(true);
+            localStorage.setItem("authToken", fresh);
+        } catch (_) { }
+    }, 45 * 60 * 1000);
+}
+
+function stopTokenRefreshTimer() {
+    if (window.__tokenRefreshTimer) {
+        clearInterval(window.__tokenRefreshTimer);
+        window.__tokenRefreshTimer = null;
+    }
+}
+
 export const authService = {
     onAuthStateChanged(cb) {
         if (!firebase || !firebase.apps || firebase.apps.length === 0) {
             return () => { };
         }
+
         return firebase.auth().onAuthStateChanged(async (user) => {
             if (user) {
                 const token = await user.getIdToken();
                 localStorage.setItem("authToken", token);
+                window.__authReady = true;
+                startTokenRefreshTimer();
 
                 const stored = JSON.parse(localStorage.getItem("user") || "{}");
                 if (!stored.uid || stored.uid !== user.uid) {
@@ -30,17 +58,19 @@ export const authService = {
                                 avatar: stored.avatar || user.photoURL || null,
                             },
                             null,
-                            2,
-                        ),
+                            2
+                        )
                     );
                 } else {
                     stored.email = user.email || stored.email;
                     stored.avatar = stored.avatar || user.photoURL || null;
                     localStorage.setItem(
                         "user",
-                        JSON.stringify(stored, null, 2),
+                        JSON.stringify(stored, null, 2)
                     );
                 }
+
+                window.dispatchEvent(new CustomEvent("authReady", { detail: { user } }));
             } else {
                 const hadToken = !!localStorage.getItem("authToken");
                 if (hadToken) {
@@ -51,6 +81,9 @@ export const authService = {
 
                 localStorage.removeItem("authToken");
                 localStorage.removeItem("user");
+                window.__authReady = true;
+                stopTokenRefreshTimer();
+                window.dispatchEvent(new CustomEvent("authSignedOut"));
             }
             cb(user);
         });
@@ -71,6 +104,8 @@ export const authService = {
 
         localStorage.setItem("authToken", idToken);
         localStorage.setItem("user", JSON.stringify(data.user, null, 2));
+        window.__authReady = true;
+        startTokenRefreshTimer();
         return data.user;
     },
 
@@ -95,6 +130,8 @@ export const authService = {
 
         localStorage.setItem("authToken", idToken);
         localStorage.setItem("user", JSON.stringify(data.user, null, 2));
+        window.__authReady = true;
+        startTokenRefreshTimer();
         return data.user;
     },
 
@@ -127,7 +164,7 @@ export const authService = {
         } catch (err) {
             console.warn(
                 "fetchProfile failed, using local cache:",
-                err.message,
+                err.message
             );
             return JSON.parse(localStorage.getItem("user") || "{}");
         }
@@ -151,7 +188,7 @@ export const authService = {
         } catch (e) {
             console.warn(
                 "Backend name update failed, will retry on sync:",
-                e.message,
+                e.message
             );
         }
 
@@ -172,6 +209,9 @@ export const authService = {
         try {
             await firebase.auth().signOut();
         } catch (_) { }
+
+        stopTokenRefreshTimer();
+        window.__authReady = false;
 
         localStorage.removeItem("authToken");
         localStorage.removeItem("user");

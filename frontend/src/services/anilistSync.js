@@ -5,6 +5,9 @@ let _statusCheckedAt = 0;
 const STATUS_TTL = 30 * 1000;
 
 async function getStatus(force = false) {
+    if (!localStorage.getItem("authToken")) {
+        return { connected: false };
+    }
     if (!force && _statusCache && Date.now() - _statusCheckedAt < STATUS_TTL) {
         return _statusCache;
     }
@@ -100,6 +103,10 @@ async function postWithRetry(job) {
 }
 
 async function flushPending() {
+    if (typeof window === "undefined") return;
+    if (!localStorage.getItem("authToken")) return;
+    if (window.__authReady === false) return;
+
     const arr = readPending();
     if (!arr.length) return;
     if (!navigator.onLine) return;

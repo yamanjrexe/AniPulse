@@ -8,50 +8,81 @@ function buildUrl(endpoint) {
     return API_BASE_URL + "/api/" + endpoint;
 }
 
-async function waitForFirebaseUser(timeoutMs = 5000) {
-    let user = firebase?.auth?.().currentUser;
-    if (user) return user;
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function getAuthReadyUser(timeoutMs = 8000) {
+    const auth = firebase?.auth?.();
+    if (!auth) return null;
+
+    if (typeof auth.authStateReady === "function") {
+        try {
+            await Promise.race([auth.authStateReady(), sleep(timeoutMs)]);
+        } catch (_) { }
+    }
+
+    if (auth.currentUser) return auth.currentUser;
 
     return new Promise((resolve) => {
-        let resolved = false;
-        const done = (u) => {
-            if (resolved) return;
-            resolved = true;
-            resolve(u || firebase?.auth?.().currentUser || null);
+        let settled = false;
+        const finish = (u) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try { unsub(); } catch (_) { }
+            resolve(u || auth.currentUser || null);
         };
-
-        const timeout = setTimeout(() => done(null), timeoutMs);
-
+        const timer = setTimeout(() => finish(null), timeoutMs);
+        let unsub = () => { };
         try {
-            const unsub = firebase.auth().onAuthStateChanged((u) => {
-                clearTimeout(timeout);
-                unsub();
-                done(u);
-            });
+            unsub = auth.onAuthStateChanged((u) => finish(u));
         } catch (_) {
-            clearTimeout(timeout);
-            done(null);
+            clearTimeout(timer);
+            finish(null);
         }
     });
 }
 
-async function request(endpoint, options = {}) {
-    const url = buildUrl(endpoint);
-    const token = localStorage.getItem("authToken");
+let _tokenPromise = null;
 
-    const headers = {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options.headers || {}),
-    };
+async function resolveFreshToken() {
+    const storedToken = localStorage.getItem("authToken");
+    let user = firebase?.auth?.()?.currentUser || null;
 
-    const timeoutMs = options.timeout || 10000;
+    if (!user && (storedToken || window.__authReady === undefined)) {
+        const waitMs = storedToken ? 8000 : 2000;
+        user = await getAuthReadyUser(waitMs);
+    }
+
+    if (user) {
+        try {
+            const token = await user.getIdToken();
+            if (token) {
+                localStorage.setItem("authToken", token);
+                return token;
+            }
+        } catch (e) {
+            console.warn("[api] Failed to get Firebase token:", e.message);
+        }
+    }
+
+    return storedToken;
+}
+
+async function getFreshToken() {
+    if (_tokenPromise) return _tokenPromise;
+    _tokenPromise = resolveFreshToken().finally(() => {
+        _tokenPromise = null;
+    });
+    return _tokenPromise;
+}
+
+async function fetchWithTimeout(url, options, timeoutMs) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-    let res;
     try {
-        res = await fetch(url, { ...options, headers, signal: controller.signal });
+        return await fetch(url, { ...options, signal: controller.signal });
     } catch (e) {
         if (e.name === "AbortError") {
             throw new Error("Request timed out. The server is taking too long.");
@@ -60,9 +91,30 @@ async function request(endpoint, options = {}) {
     } finally {
         clearTimeout(timeoutId);
     }
+}
+
+async function request(endpoint, options = {}) {
+    const url = buildUrl(endpoint);
+    const timeoutMs = options.timeout || 10000;
+
+    const token = await getFreshToken();
+
+    const headers = {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+    };
+
+    const fetchOptions = {
+        ...options,
+        headers,
+        credentials: "include",
+    };
+
+    let res = await fetchWithTimeout(url, fetchOptions, timeoutMs);
 
     if (res.status === 401) {
-        let fbUser = await waitForFirebaseUser(5000);
+        const fbUser = await getAuthReadyUser(8000);
 
         if (fbUser) {
             for (let attempt = 0; attempt < 3; attempt++) {
@@ -70,13 +122,20 @@ async function request(endpoint, options = {}) {
                     const newToken = await fbUser.getIdToken(true);
                     localStorage.setItem("authToken", newToken);
 
-                    const retry = await fetch(url, {
-                        ...options,
-                        headers: {
-                            ...headers,
-                            Authorization: `Bearer ${newToken}`,
-                        },
-                    });
+                    const retryHeaders = {
+                        ...headers,
+                        Authorization: `Bearer ${newToken}`,
+                    };
+
+                    const retry = await fetchWithTimeout(
+                        url,
+                        { ...fetchOptions, headers: retryHeaders },
+                        timeoutMs
+                    );
+
+                    if (retry.status === 429) {
+                        return { queued: true, message: "Rate limited" };
+                    }
 
                     if (retry.ok) return retry.json();
 
@@ -88,28 +147,7 @@ async function request(endpoint, options = {}) {
                     if (attempt === 2) {
                         console.warn("[api] Token refresh failed after 3 attempts:", err.message);
                     } else {
-                        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
-                    }
-                }
-            }
-        }
-
-        const stillHasUser = firebase?.auth?.().currentUser;
-        if (!stillHasUser) {
-            const hadToken = !!localStorage.getItem("authToken");
-            if (hadToken) {
-                await new Promise((r) => setTimeout(r, 800));
-                const secondCheck = firebase?.auth?.().currentUser;
-                if (!secondCheck) {
-                    localStorage.removeItem("authToken");
-                    localStorage.removeItem("user");
-
-                    // PREVENT BOT REDIRECTS: Don't redirect if we are on a public page
-                    const publicPaths = ["/", "/login", "/resources", "/u/", "/offline"];
-                    const isPublic = publicPaths.some(p => window.location.pathname.startsWith(p));
-
-                    if (!isPublic) {
-                        window.location.href = "/login";
+                        await sleep(400 * (attempt + 1));
                     }
                 }
             }

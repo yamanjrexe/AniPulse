@@ -6,6 +6,7 @@ import React, {
   useCallback,
   useRef,
 } from "react";
+import { firebase, API_BASE_URL } from "../firebaseClient.js";
 import { syncService } from "../services/syncService.js";
 import { useAuth } from "./AuthContext.jsx";
 import { useToast } from "./ToastContext.jsx";
@@ -25,6 +26,23 @@ export function SyncProvider({ children }) {
   const [hasLoadedFromServer, setHasLoadedFromServer] = useState(false);
   const streakDataRef = useRef(null);
 
+  const [fbUser, setFbUser] = useState(null);
+  const [fbReady, setFbReady] = useState(false);
+  const bootedUidRef = useRef(null);
+
+  useEffect(() => {
+    const auth = firebase?.auth?.();
+    if (!auth) {
+      setFbReady(true);
+      return;
+    }
+    const unsub = auth.onAuthStateChanged((user) => {
+      setFbUser(user || null);
+      setFbReady(true);
+    });
+    return () => unsub();
+  }, []);
+
   const updateStreakData = useCallback((next) => {
     setStreakData(next);
     streakDataRef.current = next;
@@ -42,7 +60,7 @@ export function SyncProvider({ children }) {
   }, []);
 
   const syncToCloud = useCallback(async () => {
-    if (!localStorage.getItem("authToken")) return false;
+    if (!fbUser || !localStorage.getItem("authToken")) return false;
     setStatus("syncing");
 
     const payload = syncService.buildPayload();
@@ -58,13 +76,18 @@ export function SyncProvider({ children }) {
       setLastSync(t);
     }
     return ok;
-  }, [streakData]);
+  }, [streakData, fbUser]);
 
   useEffect(() => {
-    const token = localStorage.getItem("authToken");
-    if (!token) return;
-    if (window.__syncBootstrapped) return;
-    window.__syncBootstrapped = true;
+    if (!fbReady) return;
+
+    if (!fbUser) {
+      bootedUidRef.current = null;
+      return;
+    }
+
+    if (bootedUidRef.current === fbUser.uid) return;
+    bootedUidRef.current = fbUser.uid;
 
     (async () => {
       setStatus("loading");
@@ -109,11 +132,13 @@ export function SyncProvider({ children }) {
         }
       }
     })();
-  }, []);
+  }, [fbReady, fbUser, applyServerStreak, refreshUser, showToast]);
 
   useEffect(() => {
     const handler = () => {
-      if (localStorage.getItem("authToken")) syncService.scheduleSync();
+      if (fbUser && localStorage.getItem("authToken")) {
+        syncService.scheduleSync();
+      }
     };
     window.addEventListener("animeUpdate", handler);
     window.addEventListener("syncSchedule", handler);
@@ -121,36 +146,45 @@ export function SyncProvider({ children }) {
       window.removeEventListener("animeUpdate", handler);
       window.removeEventListener("syncSchedule", handler);
     };
-  }, []);
+  }, [fbUser]);
 
   useEffect(() => {
     const onOnline = () => {
-      if (localStorage.getItem("authToken")) {
+      if (fbUser && localStorage.getItem("authToken")) {
         syncService.flushFailedSyncs().catch(() => {});
         syncToCloud();
       }
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
-  }, [syncToCloud]);
+  }, [syncToCloud, fbUser]);
 
   useEffect(() => {
     const onUnload = () => {
-      if (!localStorage.getItem("authToken")) return;
+      const token = localStorage.getItem("authToken");
+      if (!token || !fbUser) return;
       const data = syncService.buildPayload();
       data.streakData = streakDataRef.current || null;
       try {
-        navigator.sendBeacon(
-          `${window.API_BASE_URL}/api/sync/sync-all`,
-          new Blob([JSON.stringify(data)], {
-            type: "application/json",
-          }),
-        );
+        const base = (API_BASE_URL || "").replace(/\/+$/, "");
+        const url = base.endsWith("/api")
+          ? `${base}/sync/sync-all`
+          : `${base}/api/sync/sync-all`;
+
+        fetch(url, {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(data),
+        });
       } catch (_) {}
     };
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
-  }, []);
+  }, [fbUser]);
 
   const loadFromCloud = useCallback(async () => {
     setStatus("loading");
@@ -159,6 +193,9 @@ export function SyncProvider({ children }) {
       applyServerStreak(result);
       setHasLoadedFromServer(true);
       setStatus("synced");
+      const t = new Date().toISOString();
+      localStorage.setItem("lastCloudSyncTime", t);
+      setLastSync(t);
       return result;
     } catch (e) {
       setStatus("error");
